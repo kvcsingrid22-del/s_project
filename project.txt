@@ -1,0 +1,111 @@
+Osszes_Bevetel = SUM(Fact_Ertekesites[Bevetel])
+
+Osszes_Fedezet = SUM(Fact_Ertekesites[Fedezet])
+
+Fedezeti_Rata = DIVIDE([Osszes_Fedezet], [Osszes_Bevetel], 0)
+
+Osszes_Keszlet_db = CALCULATE(SUMX(Fact_Keszlet,Fact_Keszlet[CsomagMennyiseg] * RELATED(Dim_Termek[QuantityInPocket])), Fact_Keszlet[KeszletStatus] = "Készleten")
+
+Keszlet_Ertek_HUF = CALCULATE(SUM(Fact_Keszlet[BeszerzesiAr]), Fact_Keszlet[KeszletStatus] = "Készleten")
+
+Osszes_Rendeles_Ertek = SUM(Fact_Beszerzes[RendelesErtek])
+
+Bevetel_YTD = TOTALYTD([Osszes_Bevetel], Dim_Datum[Date])
+
+Keszlet_Ertek_MTD = TOTALMTD([Keszlet_Ertek_HUF], Dim_Datum[Date])
+
+Bevetel_QTD = TOTALQTD([Osszes_Bevetel], Dim_Datum[Date])
+
+Bevetel_PY = CALCULATE([Osszes_Bevetel], SAMEPERIODLASTYEAR(Dim_Datum[Date]))
+
+Bevetel_YoY_pct = DIVIDE([Osszes_Bevetel] - [Bevetel_PY], [Bevetel_PY], 0)
+
+Rendeles_Ertek_PY = CALCULATE([Osszes_Rendeles_Ertek], SAMEPERIODLASTYEAR(Dim_Datum[Date]))
+
+Rendeles_Ertek_YoY_pct = DIVIDE([Osszes_Rendeles_Ertek] - [Rendeles_Ertek_PY], [Rendeles_Ertek_PY], 0)
+
+Bevetel_3ho_mozgo_atlag = AVERAGEX(DATESINPERIOD(Dim_Datum[Date], LASTDATE(Dim_Datum[Date]), -3, MONTH), [Osszes_Bevetel])
+
+Atlag_Keses_Nap = AVERAGEX(FILTER(Fact_Beszerzes, Fact_Beszerzes[KesesNapok] > 0), Fact_Beszerzes[KesesNapok])
+
+Keses_napok_trend = AVERAGEX(DATESINPERIOD(Dim_Datum[Date], LASTDATE(Dim_Datum[Date]), -3, MONTH), [Atlag_Keses_Nap])
+
+Bevetel_Szallitasi_Datum_Szerint = CALCULATE([Osszes_Bevetel], USERELATIONSHIP(Fact_Ertekesites[DeliveryDate], Dim_Datum[Date]))
+
+Keszlethiany_db = CALCULATE(DISTINCTCOUNT(Fact_Keszlet[ProductID]), FILTER(VALUES(Fact_Keszlet[ProductID]), [Osszes_Keszlet_db] < MAXX(RELATEDTABLE(Dim_Termek), Dim_Termek[ReorderLevel])))
+
+Biztonsagi_Keszlet_Elteres = SUMX(VALUES(Dim_Termek[ProductID]), VAR aktualis = CALCULATE([Osszes_Keszlet_db]) VAR bk = MAXX(RELATEDTABLE(Dim_Termek), Dim_Termek[SafetyStock]) RETURN aktualis - bk)
+
+Keszlet_Forgasi_Seb = DIVIDE(CALCULATE(SUM(Fact_Ertekesites[ErtekesitettDarab]), DATESINPERIOD(Dim_Datum[Date], LASTDATE(Dim_Datum[Date]), -12, MONTH)), AVERAGEX(DATESINPERIOD(Dim_Datum[Date], LASTDATE(Dim_Datum[Date]), -12, MONTH), [Osszes_Keszlet_db]), 0)
+
+Napok_Keszleten = VAR napi_forgalom = DIVIDE(CALCULATE(SUM(Fact_Ertekesites[ErtekesitettDarab]), DATESINPERIOD(Dim_Datum[Date], LASTDATE(Dim_Datum[Date]), -30, DAY)), 30, 0) RETURN DIVIDE([Osszes_Keszlet_db], napi_forgalom, 0)
+
+Keses_Arany = DIVIDE(CALCULATE(COUNTROWS(Fact_Beszerzes), Fact_Beszerzes[KesesNapok] > 0), CALCULATE(COUNTROWS(Fact_Beszerzes), Fact_Beszerzes[Status] = "Teljesített"), 0)
+
+Tenyleges_vs_Igert_Atfutasi = VAR tenyleges_atfutasi = AVERAGEX(FILTER(Fact_Beszerzes, Fact_Beszerzes[Status] = "Teljesített"), Fact_Beszerzes[IgertAtfutasiNap] + Fact_Beszerzes[KesesNapok]) VAR igert = AVERAGE(Dim_Szallito[AverageLeadTime]) RETURN tenyleges_atfutasi - igert
+
+Szallitoi_Teljesitmeny_Score = VAR keses_pont = MIN(50, MAX(0, (1 - [Keses_Arany]) * 50)) VAR keses_napok = MAX(0, [Tenyleges_vs_Igert_Atfutasi]) VAR atfutasi_pont = MAX(0, 50 - keses_napok * 2) RETURN MAX(0, ROUND(keses_pont + atfutasi_pont, 0))
+
+Top_Ugyfel_Bevetel_Arany = VAR top5_bevetel = SUMX(TOPN(5, VALUES(Dim_Ugyfel[CustomerID]), [Osszes_Bevetel]), [Osszes_Bevetel]) RETURN DIVIDE(top5_bevetel, [Osszes_Bevetel], 0)
+
+Ertekesitesi_Keses_Arany = DIVIDE(CALCULATE(COUNTROWS(Fact_Ertekesites), Fact_Ertekesites[KesesNapok] > 0), COUNTROWS(Fact_Ertekesites), 0)
+
+Atlag_Rendeles_Ertek = DIVIDE([Osszes_Bevetel], DISTINCTCOUNT(Fact_Ertekesites[SalesOrderID]), 0)
+
+Ev = YEAR([Date])
+Negyedev = "Q" & QUARTER([Date])
+Honap_sz = MONTH([Date])
+Honap_nv = FORMAT([Date], "MMMM")
+
+ArSzorzo = GENERATESERIES(0.8, 1.3, 0.05)
+
+KeresletnovekmenyPct = GENERATESERIES(0, 0.5, 0.05)
+
+LeadTime_Valtozas = GENERATESERIES(-5, 10, 1)
+
+Szimulalt_Bevetel = [Osszes_Bevetel] * [ArSzorzo érték]
+
+Szimulalt_Napok_Keszleten = VAR szimulalt_napi_forgalom = DIVIDE(CALCULATE(SUM(Fact_Ertekesites[ErtekesitettDarab]), DATESINPERIOD(Dim_Datum[Date], LASTDATE(Dim_Datum[Date]), -30, DAY)) * (1 + [KeresletnovekmenyPct érték]), 30, 0) RETURN DIVIDE([Osszes_Keszlet_db], szimulalt_napi_forgalom, 0)
+
+Szimulalt_Rendeles_Szukseglet = VAR szimulalt_napok = [Szimulalt_Napok_Keszleten] VAR avg_lead_time = AVERAGE(Dim_Termek[LeadTimeDays]) + [LeadTime_Valtozas érték] VAR avg_bk = AVERAGE(Dim_Termek[SafetyStock]) VAR napi_igeny = DIVIDE([Osszes_Keszlet_db], MAX(szimulalt_napok, 1), 0) VAR szukseglet = napi_igeny * avg_lead_time + avg_bk - [Osszes_Keszlet_db] RETURN IF(szimulalt_napok < avg_lead_time, MAX(0, CEILING(szukseglet, 1)), 0)
+
+
+
+SELECT p.ProductID, p.ProductName, p.CategoryID, c.CategoryName, p.ReorderLevel, p.SafetyStock, p.LeadTimeDays, p.IsActive, p.QuantityInPocket
+FROM     dbo.Products AS p LEFT OUTER JOIN
+                  dbo.Categories AS c ON p.CategoryID = c.CategoryID
+
+
+SELECT s.StoreID, s.StoreName, w.WarehouseID, w.WarehouseName, w.Country, w.Telepules
+FROM     dbo.Stores AS s INNER JOIN
+                  dbo.Warehouses AS w ON s.WarehouseID = w.WarehouseID
+
+SELECT SupplierID, SupplierName, Country, AverageLeadTime, KapcsolattartoVezeteknev + ' ' + KapcsolattartoKeresztnev AS Kapcsolattarto
+FROM     dbo.Suppliers
+
+SELECT CustomerID, CustomerName, CustomerType, Country, Telepules, KapcsolattartoVezeteknev + ' ' + KapcsolattartoKeresztnev AS Kapcsolattarto
+FROM     dbo.Customers
+
+SELECT pol.POLineID, po.PurchaseOrderID, po.OrderDate AS DatumFK, po.SupplierID, pol.PacketID, p.ProductID, p.Quantity AS RendeltMennyiseg, p.BeszerzesiAr, p.Quantity * p.BeszerzesiAr AS RendelesErtek, po.Status, DATEDIFF(day, 
+                  po.OrderDate, po.ExpectedDeliveryDate) AS IgertAtfutasiNap, DATEDIFF(day, po.ExpectedDeliveryDate, po.DeliveryDate) AS KesesNapok, po.DeliveryDate, po.ExpectedDeliveryDate
+FROM     dbo.PurchaseOrderLines AS pol INNER JOIN
+                  dbo.PurchaseOrders AS po ON pol.PurchaseOrderID = po.PurchaseOrderID INNER JOIN
+                  dbo.Packets AS p ON pol.PacketID = p.PacketID
+
+
+SELECT sol.SOLineID, so.SalesOrderID, so.OrderDate AS DatumFK, so.CustomerID, sol.PacketID, p.ProductID, p.StoreID, p.Quantity * pr.QuantityInPocket AS ErtekesitettDarab, p.EladasiAr AS Bevetel, p.BeszerzesiAr AS Koltseg, 
+                  p.EladasiAr - p.BeszerzesiAr AS Fedezet, DATEDIFF(day, so.ExpectedDeliveryDate, so.DeliveryDate) AS KesesNapok, so.DeliveryDate, so.ExpectedDeliveryDate
+FROM     dbo.SalesOrderLines AS sol INNER JOIN
+                  dbo.SalesOrders AS so ON sol.SalesOrderID = so.SalesOrderID INNER JOIN
+                  dbo.Packets AS p ON sol.PacketID = p.PacketID INNER JOIN
+                  dbo.Products AS pr ON p.ProductID = pr.ProductID
+
+
+SELECT p.PacketID, p.ProductID, p.StoreID, po.DeliveryDate AS DatumFK, so.DeliveryDate, p.Quantity AS CsomagMennyiseg, p.Quantity * pr.QuantityInPocket AS OsszesDarab, p.BeszerzesiAr, p.EladasiAr, p.EladasiAr - p.BeszerzesiAr AS Marzs, 
+                  CASE WHEN so.DeliveryDate IS NULL THEN 'Készleten' ELSE 'Értékesítve' END AS KeszletStatus
+FROM     dbo.Packets AS p INNER JOIN
+                  dbo.Products AS pr ON p.ProductID = pr.ProductID INNER JOIN
+                  dbo.PurchaseOrderLines AS pol ON p.PacketID = pol.PacketID INNER JOIN
+                  dbo.PurchaseOrders AS po ON pol.PurchaseOrderID = po.PurchaseOrderID INNER JOIN
+                  dbo.SalesOrderLines AS sol ON p.PacketID = sol.PacketID INNER JOIN
+                  dbo.SalesOrders AS so ON sol.SalesOrderID = so.SalesOrderID
